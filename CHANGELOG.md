@@ -4,6 +4,14 @@
 - After Bluetooth is switched off and on, the bridge doesn't reconnect to the remote by itself. Reboot the box, or
   restart the service: `am start-foreground-service -n net.sk4pro.siriremote/.BridgeService` (after `am force-stop`).
 
+## 1.9 — 2026-12-05
+- Much lower remote battery drain. The connection ran at full speed all the time (15 ms, no slave latency), so the
+  remote's radio woke ~67 times a second for as long as it stayed connected. It now idles with slave latency 30
+  (wakes ~2 times a second) and switches to full speed only while Siri is held for voice. Buttons still go out at
+  the next 15 ms event, so they're as quick as before.
+- The module adds `/system/etc/sysconfig/siriremote-hiddenapi.xml`, which lets the bridge use Android's hidden
+  `BluetoothGatt.requestLeConnectionUpdate` (the only way to set slave latency).
+
 ## 1.8 — 2026-12-05
 - Remote battery level: shown on the Siri Remote screen, and a "charge it soon" message pops up on the TV at 15% or
   lower (at most once an hour). A nearly empty remote doesn't warn you itself: it drops its connection seconds after

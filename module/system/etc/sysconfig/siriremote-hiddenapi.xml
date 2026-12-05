@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lets the bridge (a system app) call BluetoothGatt.requestLeConnectionUpdate, hidden from apps, to give the remote
+     slave latency: without it the remote's radio wakes every 15 ms while connected and drains its battery -->
+<config>
+    <hidden-api-whitelisted-app package="net.sk4pro.siriremote" />
+</config>

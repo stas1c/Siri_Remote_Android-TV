@@ -54,6 +54,9 @@ Not supported: touch-surface swipes.
 - Android's own HID host is switched off for the remote: with no kernel HID device behind the remote's empty report map
   it stalled ~50 ms on every report, delivering the 50 frames/s microphone stream at 20/s (speech arrived chopped and
   slowed down, and the Assistant heard nothing).
+- Battery: the connection idles at a 15 ms interval with slave latency 30, so the remote's radio sleeps between
+  presses yet a press still goes out within 15 ms; it runs at full speed (no latency) only while Siri is held.
+  Setting slave latency needs a hidden Android call, allowed for this app by `/system/etc/sysconfig/siriremote-hiddenapi.xml`.
 - Google Assistant sometimes gets stuck and pauses every video the moment it starts. The bridge watches the system log
   and restarts the Assistant when it pauses media with no Siri voice query in the 15 s before (also 30 s after a Play
   Services or Assistant update).

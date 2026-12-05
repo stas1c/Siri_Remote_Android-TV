@@ -396,6 +396,29 @@ public class BridgeService extends Service {
         if (level != null) { BluetoothGattCharacteristic l = level; ops.add(() -> { if (!g.readCharacteristic(l)) next(); }); }
         ops.addFirst(() -> g.requestMtu(247));
         next();
+        h.postDelayed(linkIdle, 3000);   // after setup (~1 s) has finished its writes
+    }
+
+    // Connected at 15 ms with slave latency 0 (CONNECTION_PRIORITY_HIGH), the remote's radio wakes ~67 times a second
+    // for as long as it stays connected: it drained the battery in weeks. Slave latency 30 lets it skip idle connection
+    // events (wakes ~2x/s) while a button press still goes out at the very next 15 ms event. Voice streams 50 frames/s
+    // and needs every event: full speed from Siri down until the query is over.
+    static final int IDLE_LATENCY = 30;
+    final Runnable linkIdle = () -> {
+        BluetoothGatt g = gatt;
+        if (g == null || !isRemote || (lastButtons & SIRI) != 0) return;
+        try {   // hidden but present since Android 8; units 1.25 ms (12 = 15 ms) and 10 ms (500 = 5 s)
+            Object ok = BluetoothGatt.class.getMethod("requestLeConnectionUpdate",
+                int.class, int.class, int.class, int.class, int.class, int.class).invoke(g, 12, 12, IDLE_LATENCY, 500, 0, 0);
+            Log.i(T, "link: idle, 15 ms with latency " + IDLE_LATENCY + " -> " + ok);
+        } catch (Throwable e) {
+            Log.w(T, "link: low-power update unavailable: " + (e.getCause() != null ? e.getCause() : e));
+        }
+    };
+
+    void linkFast() {
+        h.removeCallbacks(linkIdle);
+        if (gatt != null && isRemote) gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
     }
 
     void battery(byte[] v) {
@@ -447,6 +470,8 @@ public class BridgeService extends Service {
         for (int[] k : KEYS) {
             int bit = k[0], code = k[1];
             if (bit == SIRI && ((pressed | released) & bit) != 0) voiceAt = android.os.SystemClock.uptimeMillis();
+            if ((pressed & bit) != 0 && bit == SIRI) linkFast();   // the mic starts with the press
+            if ((released & bit) != 0 && bit == SIRI) h.postDelayed(linkIdle, 1500);   // the query ends 0.7 s after the last audio
             if ((pressed & bit) != 0 && bit == SIRI) {   // tap or hold: decided on release or after VOICE_HOLD_MS
                 voice.arm();
                 int press = ++presses;
