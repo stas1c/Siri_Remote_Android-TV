@@ -16,7 +16,8 @@ small privileged app that talks that protocol and turns the remote into an ordin
    It pairs and connects by itself. Later boots reconnect automatically on the first button press.
 
 ## Managing the remote
-Open **Siri Remote** from the TV's app list. It shows whether the remote is connected, asleep or pairing, plus:
+Open **Siri Remote** from the TV's app list. It shows whether the remote is connected, asleep or pairing, and its
+battery level (at 15% or lower the TV also shows a "charge it soon" message), plus:
 - **Pair a remote**: scan for 5 min, then hold Back + Volume Up on the remote next to the box.
 - **Reconnect**: start the bridge again (also after Disconnect).
 - **Disconnect**: stop the bridge until you press Reconnect or reboot.
@@ -70,6 +71,8 @@ Source: `app/` (bridge app), `module/` (Magisk module template; the APK is copie
 ## Troubleshooting
 - Log: `adb shell logcat -s SiriBridge`
 - Remote doesn't pair: start the pairing command above, keep the remote within a metre, and unplug any Apple TV it was paired with.
+- Remote lags or stops responding: check its battery on the Siri Remote screen. A nearly empty remote drops its
+  connection a few seconds after every press (`connection state=0 status=8` in the log).
 
 ## Uninstall
 Remove the module in the Magisk app and reboot, then unpair the remote in Settings → Bluetooth if it's still listed.

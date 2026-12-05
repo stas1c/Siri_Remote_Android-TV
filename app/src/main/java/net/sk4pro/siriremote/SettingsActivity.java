@@ -18,7 +18,9 @@ public class SettingsActivity extends Activity {
     final Runnable tick = new Runnable() {
         @Override public void run() {
             String mac = getSharedPreferences("bridge", MODE_PRIVATE).getString("mac", null);
-            status.setText(BridgeService.state + "\n" + (mac == null ? "No remote paired" : "Remote " + mac));
+            int b = BridgeService.battery;
+            status.setText(BridgeService.state + "\n" + (mac == null ? "No remote paired" : "Remote " + mac)
+                + (b < 0 ? "" : "\nBattery " + b + "%" + (b <= BridgeService.BATTERY_LOW ? ": charge it soon" : "")));
             h.postDelayed(this, 1000);
         }
     };

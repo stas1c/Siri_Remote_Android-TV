@@ -96,6 +96,12 @@ public class BridgeService extends Service {
     Process injector;
     OutputStream injectOut;
     static volatile String state = "Stopped";   // shown by SettingsActivity (same process)
+    // A low remote doesn't say so: it goes silent seconds after each connect (supervision timeout), which feels like
+    // lag. Standard Battery service: read on connect, notified on change.
+    static final UUID BATTERY_LEVEL = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb");
+    static final int BATTERY_LOW = 15;   // percent
+    static volatile int battery = -1;    // shown by SettingsActivity; -1 = not read yet
+    long batteryWarnedAt = -3_600_000;
 
     void state(String s) { state = s; Log.i(T, "state: " + s); }
 
@@ -220,7 +226,14 @@ public class BridgeService extends Service {
 
     String pairing;
 
+    long connectAt = -10_000;
+
     void connect(BluetoothDevice d) {
+        // at boot both the module's service.sh and BootReceiver start the service: two connects in a row could leave
+        // two live GATT clients whose setups interleave and stall, so the remote never got its subscriptions
+        long now = android.os.SystemClock.uptimeMillis();
+        if (gatt != null && gatt.getDevice().equals(d) && now - connectAt < 2000) return;
+        connectAt = now;
         if (gatt != null) { gatt.close(); gatt = null; }
         Log.i(T, "connect " + d.getAddress() + " bond=" + d.getBondState());
         state("Waiting for the remote: press any button on it");
@@ -325,7 +338,13 @@ public class BridgeService extends Service {
             Log.i(T, "write " + h(c) + " status=" + status); next();
         }
 
+        @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v, int status) {
+            if (status == BluetoothGatt.GATT_SUCCESS && c.getUuid().equals(BATTERY_LEVEL)) battery(v);
+            next();
+        }
+
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v) {
+            if (isRemote && c.getUuid().equals(BATTERY_LEVEL)) { battery(v); return; }
             if (c.getInstanceId() == BUTTON_HANDLE) Log.d(T, "buttons " + hex(v));   // 0x3e touch and 0x36 microphone streams are too chatty to log
             if (isRemote && c.getInstanceId() == AUDIO_HANDLE) voice.packet(v);
             else if (isRemote && c.getInstanceId() != BUTTON_HANDLE) Log.d(T, "notify " + h(c) + " " + hex(v));
@@ -352,18 +371,20 @@ public class BridgeService extends Service {
         }
         try { ensureInjector(); } catch (Exception e) { Log.w(T, "injector: " + e); }
         forbidHidHost(g.getDevice());
-        BluetoothGattCharacteristic magic = null;
+        BluetoothGattCharacteristic magic = null, level = null;
         for (BluetoothGattService s : g.getServices()) {
             Log.i(T, "service " + s.getUuid());
             for (BluetoothGattCharacteristic c : s.getCharacteristics()) {
                 Log.i(T, "  char " + h(c) + " " + c.getUuid() + " props=0x" + Integer.toHexString(c.getProperties()));
                 if (c.getInstanceId() == MAGIC_HANDLE) magic = c;
+                if (c.getUuid().equals(BATTERY_LEVEL)) level = c;
                 BluetoothGattDescriptor d = c.getDescriptor(CCCD);
                 if (d == null) continue;
                 // buttons + mic only: the bonded remote remembers subscriptions, and the touch stream (every 15 ms while
                 // a thumb rests on the pad) queues the button reports behind it, so switch every other stream off
                 boolean on = c.getInstanceId() == BUTTON_HANDLE || c.getInstanceId() == AUDIO_HANDLE
-                    || c.getService().getUuid().equals(APPLE_SERVICE);   // Apple's control channel: the mic seems to need it
+                    || c.getService().getUuid().equals(APPLE_SERVICE)   // Apple's control channel: the mic seems to need it
+                    || c.getUuid().equals(BATTERY_LEVEL);   // changes only every few percent
                 g.setCharacteristicNotification(c, on);
                 ops.add(() -> g.writeDescriptor(d, on ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE : BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE));
             }
@@ -372,8 +393,22 @@ public class BridgeService extends Service {
         if (magic == null) Log.w(T, "no characteristic at the magic handle: not the expected remote layout");
         else { BluetoothGattCharacteristic m = magic;
             ops.add(() -> g.writeCharacteristic(m, new byte[]{(byte) 0xF0, 0x00}, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)); }
+        if (level != null) { BluetoothGattCharacteristic l = level; ops.add(() -> { if (!g.readCharacteristic(l)) next(); }); }
         ops.addFirst(() -> g.requestMtu(247));
         next();
+    }
+
+    void battery(byte[] v) {
+        if (v.length < 1) return;
+        int level = v[0] & 0xff;
+        h.post(() -> {
+            if (level != battery) Log.i(T, "battery " + level + "%");
+            battery = level;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (level > BATTERY_LOW || now - batteryWarnedAt < 3_600_000) return;   // at most once an hour
+            batteryWarnedAt = now;
+            android.widget.Toast.makeText(this, "Siri Remote battery " + level + "%: charge it soon", android.widget.Toast.LENGTH_LONG).show();
+        });
     }
 
     // Android's HID host still claims the remote's report characteristics. With no kernel HID device behind it

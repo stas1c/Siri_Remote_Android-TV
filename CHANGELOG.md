@@ -4,6 +4,14 @@
 - After Bluetooth is switched off and on, the bridge doesn't reconnect to the remote by itself. Reboot the box, or
   restart the service: `am start-foreground-service -n net.sk4pro.siriremote/.BridgeService` (after `am force-stop`).
 
+## 1.8 — 2026-12-05
+- Remote battery level: shown on the Siri Remote screen, and a "charge it soon" message pops up on the TV at 15% or
+  lower (at most once an hour). A nearly empty remote doesn't warn you itself: it drops its connection seconds after
+  every press, which feels like heavy lag or a dead remote.
+- Fixed the remote sometimes not responding after a reboot: two start requests at boot could open two connections
+  whose setups got in each other's way.
+- Declares the notification permission the module already tried to grant, so Android shows the bridge's messages.
+
 ## 1.7 — 2026-11-14
 - Restarts Google Assistant whenever it pauses a video with no Siri voice query in the 15 s before: that's the stuck
   Assistant from 1.5, which also shows up without any update (seen in SmartTube). Press Play once and the video goes
